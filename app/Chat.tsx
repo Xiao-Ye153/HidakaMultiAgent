@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { prepare } from './attach'
 
 type Note = { id: string; text: string }
 const persona = 'Nama kamu Hidaka, asisten coding buatan pengembang web ini. Jangan sebut nama layanan AI lain sebagai dirimu. Bahasa Indonesia santai, ringkas, tanpa tabel. Sapaan atau obrolan biasa dijawab singkat tanpa kode.'
@@ -15,14 +16,33 @@ const inline = (t: string) => t.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((x, i) =>
 export default function Chat({ notes, log, setLog, onPreview }: { notes: Note[]; log: string[][]; setLog: (l: string[][]) => void; onPreview: (h: string) => void }) {
   const [ask, setAsk] = useState('')
   const [busy, setBusy] = useState('')
+  const [files, setFiles] = useState<File[]>([])
 
   async function run() {
     const words = ask.toLowerCase().split(/\W+/).filter(w => w.length > 2)
     const score = (n: Note) => words.filter(w => (n.id + n.text).toLowerCase().includes(w)).length
     const memory = localStorage.getItem('memory') === '0' ? '' : [...notes].sort((a, b) => score(b) - score(a)).slice(0, 3).map(n => `# ${n.id}\n${n.text.slice(0, 1500)}`).join('\n')
-    const out: string[][] = [...log, ['Kamu', ask]]
+    const attached = files
+    const out: string[][] = [...log, ['Kamu', attached.length ? `${ask}\n📎 ${attached.map(f => f.name).join(', ')}` : ask]]
+    setFiles([])
     setLog([...out])
     try {
+      if (attached.length) {
+        setBusy('Baca lampiran')
+        const { images, text } = await prepare(attached)
+        let seen = ''
+        if (images.length) {
+          setBusy('Model vision')
+          const res = await fetch('/api/vision', { method: 'POST', body: JSON.stringify({
+            provider: localStorage.getItem('provider'), key: localStorage.getItem('key'), base: localStorage.getItem('base'), model: localStorage.getItem('model'), images, question: ask,
+          }) })
+          const json = await res.json().catch(() => ({ error: 'Gambar gagal diproses.' }))
+          if (!res.ok) throw new Error(json.error)
+          seen = `### Isi gambar (dibaca ${json.model})\n${json.text.slice(0, 6000)}\n\n`
+        }
+        out.push(['Lampiran', seen + text])
+        setLog([...out])
+      }
       const builtin = !localStorage.getItem('key') || !localStorage.getItem('model')
       for (const [name, role] of isTask(ask) ? agents : [['Hidaka', '']]) {
         if (name === 'Reviewer' && builtin && out[out.length - 1][1].length > 6000) break
@@ -63,7 +83,7 @@ export default function Chat({ notes, log, setLog, onPreview }: { notes: Note[];
             ))}
           </div>
         )}
-        {log.map(([who, text], i) => who === 'Kamu' ? <div className="me" key={i}>{text}</div> : who === 'Hidaka' || who === 'Gagal' ? <div className="step" key={i}>{body(text)}</div> : (
+        {log.map(([who, text], i) => who === 'Lampiran' ? <details className="step" key={i}><summary>Isi lampiran</summary><pre>{text}</pre></details> : who === 'Kamu' ? <div className="me" key={i}>{text}</div> : who === 'Hidaka' || who === 'Gagal' ? <div className="step" key={i}>{body(text)}</div> : (
           <details className="step" key={i} open={i === log.length - 1}>
             <summary>{who}</summary>
             {body(text)}
@@ -72,9 +92,11 @@ export default function Chat({ notes, log, setLog, onPreview }: { notes: Note[];
         {busy && <div className="step wait">{busy} lagi kerja…</div>}
         {html && !busy && <button className="open" onClick={() => onPreview(html)}>▶ Buka preview</button>}
       </div>
-      <form className="glass composer" onSubmit={e => { e.preventDefault(); if (ask.trim() && !busy) { run(); setAsk('') } }}>
+      {files.length > 0 && <div className="files">{files.map((f, i) => <button key={i} onClick={() => setFiles(files.filter((_, j) => j !== i))}>{f.name} ✕</button>)}</div>}
+      <form className="glass composer" onSubmit={e => { e.preventDefault(); if ((ask.trim() || files.length) && !busy) { run(); setAsk('') } }}>
+        <label className="clip" aria-label="Lampirkan file">+<input type="file" multiple hidden onChange={e => { setFiles([...files, ...Array.from(e.target.files || [])].slice(0, 6)); e.target.value = '' }} /></label>
         <textarea rows={1} value={ask} onChange={e => setAsk(e.target.value)} placeholder="Tulis tugas coding" />
-        <button className="main" aria-label="Kirim" disabled={!!busy || !ask.trim()}>↑</button>
+        <button className="main" aria-label="Kirim" disabled={!!busy || (!ask.trim() && !files.length)}>↑</button>
       </form>
     </>
   )
