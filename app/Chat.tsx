@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { strToU8, zipSync } from 'fflate'
 import { prepare } from './attach'
 
 type Note = { id: string; text: string }
@@ -9,12 +11,21 @@ type File_ = { name: string; thumb?: string }
 const persona = 'Nama kamu Hidaka, asisten coding buatan pengembang web ini. Jangan sebut nama layanan AI lain sebagai dirimu. Bahasa Indonesia santai, ringkas, tanpa tabel. Sapaan atau obrolan biasa dijawab singkat tanpa kode. Kamu cuma melihat potongan memori yang dikirim, jangan mengaku sudah membaca semua file.'
 const agents = [
   ['Planner', 'Peranmu Planner: maksimal 5 langkah pendek, tanpa kode.'],
-  ['Coder', 'Peranmu Coder: tulis kode lengkap sesuai rencana. Untuk web, satu file HTML dalam blok ```html, rapi di layar HP, localStorage dibungkus try/catch.'],
+  ['Coder', 'Peranmu Coder: tulis kode lengkap sesuai rencana. Tulis nama file di baris pembuka tiap blok, contoh ```tsx app/page.tsx, dan isi file harus lengkap. Untuk web sederhana, satu file HTML dalam blok ```html, rapi di layar HP, localStorage dibungkus try/catch.'],
   ['Reviewer', 'Peranmu Reviewer: cek bug kode Coder. Sebut maksimal 3 temuan singkat, jangan tulis ulang semua.'],
 ]
 const isTask = (t: string) => /\b(bikin\w*|buat\w*|kode|code|coding|bug|error|fix|perbaiki|tambah\w*|ubah|ganti|web|website|aplikasi|app|fungsi|script|html|css|api)\b/i.test(t)
 const inline = (t: string) => t.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((x, i) =>
   x.startsWith('**') && x.length > 4 ? <b key={i}>{x.slice(2, -2)}</b> : x.startsWith('`') && x.length > 2 ? <code key={i}>{x.slice(1, -1)}</code> : x.replace(/^#+ /gm, ''))
+const save = (name: string, data: BlobPart) => {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' })); a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+}
+const filesOf = (t: string) => Array.from(t.matchAll(/```(\w*)[ \t]*([^\n]*)\n([\s\S]*?)```/g), (m, i) => ({
+  path: /^[\w@()\[\]./-]+\.\w+$/.test(m[2].trim()) && !m[2].includes('..') ? m[2].trim().replace(/^\/+/, '') : m[1] === 'html' ? (i ? `halaman-${i + 1}.html` : 'index.html') : `file-${i + 1}.${m[1] || 'txt'}`,
+  code: m[3],
+}))
 const parse = <T,>(s: string | undefined, d: T): T => { try { return s ? JSON.parse(s) : d } catch { return d } }
 
 async function thumb(f: File): Promise<File_> {
@@ -46,6 +57,10 @@ export default function Chat({ notes, log, setLog, onPreview }: { notes: Note[];
   const [sheet, setSheet] = useState<Step[] | null>(null)
   const end = useRef<HTMLDivElement>(null)
 
+  useEffect(() => {
+    document.body.classList.toggle('sheet-open', !!sheet)
+    return () => document.body.classList.remove('sheet-open')
+  }, [sheet])
   useEffect(() => { end.current?.scrollIntoView() }, [log.length, busy])
   useEffect(() => {
     const u = files.map(f => (f.type.startsWith('image/') ? URL.createObjectURL(f) : ''))
@@ -81,9 +96,10 @@ export default function Chat({ notes, log, setLog, onPreview }: { notes: Note[];
       }
       const words = text.toLowerCase().split(/\W+/).filter(w => w.length > 2)
       const score = (n: Note) => words.filter(w => (n.id + n.text).toLowerCase().includes(w)).length
-      const top = localStorage.getItem('memory') === '0' ? [] : [...notes].sort((a, b) => score(b) - score(a)).slice(0, 3)
+      const all = !tight && /semua (file|kode)|seluruh/i.test(text)
+      const top = localStorage.getItem('memory') === '0' ? [] : [...notes].sort((a, b) => score(b) - score(a)).slice(0, all ? notes.length : 3)
       if (top.length) step(`Membaca ${top.length} dari ${notes.length} file repo`, top.map(n => n.id).join('\n'))
-      const memory = top.length ? `Daftar file: ${notes.map(n => n.id).join(', ').slice(0, tight ? 700 : 4000)}\n${top.map(n => `# ${n.id}\n${n.text.slice(0, tight ? 600 : 2500)}`).join('\n')}` : ''
+      const memory = top.length ? `Daftar file: ${notes.map(n => n.id).join(', ').slice(0, tight ? 700 : 4000)}\n${top.map(n => `# ${n.id}\n${n.text.slice(0, tight ? 600 : all ? 8000 : 2500)}`).join('\n').slice(0, 150000)}` : ''
       const history = () => out.filter(e => e[0] !== 'Langkah' && e[0] !== 'Gagal').map(e => `${e[0]}: ${e[1]}`).join('\n\n').slice(tight ? -5000 : -16000)
       let plan = ''
       for (const [name, role] of isTask(text) ? agents : [['Hidaka', '']]) {
@@ -101,7 +117,7 @@ export default function Chat({ notes, log, setLog, onPreview }: { notes: Note[];
 
   const body = (t: string) => t.split('```').map((part, i) => {
     if (i % 2 === 0) return part.trim() && <p key={i}>{inline(part.trim())}</p>
-    const lang = part.match(/^\w*/)![0], code = part.replace(/^\w*\n/, '')
+    const lang = part.match(/^\w*/)![0], code = part.replace(/^[^\n]*\n/, '')
     if (lang === 'html') return (
       <button className="art" key={i} onClick={() => onPreview(code)}>
         <i>▢</i><span>{code.match(/<title>(.*?)<\/title>/i)?.[1] || 'Artefak tanpa judul'}<small>Artefak · HTML</small></span>
@@ -134,18 +150,34 @@ export default function Chat({ notes, log, setLog, onPreview }: { notes: Note[];
             </div>
           )
           if (who === 'Langkah') { const s = parse<Step[]>(text, []); return s.length ? <button className="steps" key={i} onClick={() => setSheet(s)}>›_ Menjalankan {s.length} langkah ›</button> : null }
-          return <div className="reply" key={i}>{who === 'Reviewer' && <small>Catatan review</small>}{body(text)}</div>
+          const made = who === 'Reviewer' ? [] : filesOf(text)
+          return (
+            <div className="reply" key={i}>
+              {who === 'Reviewer' && <small>Catatan review</small>}
+              {body(made.length ? text.replace(/```(?!html)\w*[^\n]*\n[\s\S]*?```/g, '') .replace(/```html[^\n]*/g, '```html') : text)}
+              {made.map((f, j) => (
+                <button className="art" key={j} onClick={() => save(f.path.split('/').pop()!, f.code)}>
+                  <i>&lt;/&gt;</i><span>{f.path}<small>Ketuk buat unduh</small></span>
+                </button>
+              ))}
+              {made.length > 1 && (
+                <button className="art" onClick={() => save('hidaka.zip', zipSync(Object.fromEntries(made.map(f => [f.path, strToU8(f.code)]))))}>
+                  <i>▤</i><span>hidaka.zip<small>Semua file ({made.length})</small></span>
+                </button>
+              )}
+            </div>
+          )
         })}
         {busy && <div className="wait">{busy}…</div>}
         <div ref={end} />
       </div>
-      {sheet && (
+      {sheet && createPortal(
         <div className="shade" onClick={() => setSheet(null)}>
           <div className="bottom" onClick={e => e.stopPropagation()}>
             <header><button aria-label="Tutup" onClick={() => setSheet(null)}>✕</button><strong>Ringkasan</strong></header>
             {sheet.map((s, i) => <details key={i}><summary>{s.title}</summary><pre>{s.detail}</pre></details>)}
           </div>
-        </div>
+        </div>, document.body
       )}
       {files.length > 0 && <div className="tiles pick">{files.map((f, i) => (
         <button key={i} className="tile" aria-label={`Hapus ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>{urls[i] ? <img src={urls[i]} alt={f.name} /> : f.name}<em>✕</em></button>
