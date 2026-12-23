@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { strToU8, zipSync } from 'fflate'
 import { prepare } from './attach'
+import { useOverlay } from './back'
 
 type Note = { id: string; text: string }
 type Step = { title: string; detail: string }
@@ -56,6 +57,7 @@ export default function Chat({ notes, log, setLog, onPreview }: { notes: Note[];
   const [urls, setUrls] = useState<string[]>([])
   const [sheet, setSheet] = useState<Step[] | null>(null)
   const end = useRef<HTMLDivElement>(null)
+  useOverlay(!!sheet, 'langkah', () => setSheet(null))
 
   useEffect(() => {
     document.body.classList.toggle('sheet-open', !!sheet)
