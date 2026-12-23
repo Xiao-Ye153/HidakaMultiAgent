@@ -13,7 +13,9 @@ export default function Page() {
   const graph = useRef<any>(null)
   const [repo, setRepo] = useState('')
   const [status, setStatus] = useState('')
-  const [tab, setTab] = useState('')
+  const [tab, setTab] = useState('chat')
+  const [menu, setMenu] = useState(false)
+  const [session, setSession] = useState(0)
   const [note, setNote] = useState<Note | null>(null)
   const [provider, setProvider] = useState('openrouter')
   const [key, setKey] = useState('')
@@ -98,13 +100,34 @@ export default function Page() {
   return (
     <>
       <div ref={box} className="graph" />
-      <form className="glass top" onSubmit={e => { e.preventDefault(); load() }}>
-        <input value={repo} onChange={e => setRepo(e.target.value)} placeholder="username/repo (public)" aria-label="Repo GitHub" />
-        <button className="main">Muat</button>
-      </form>
+      <header className="bar">
+        <button aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
+        <button className="pill" onClick={() => setTab('key')}>{model || 'AI bawaan'} ▾</button>
+        <button aria-label="Chat baru" onClick={() => { setLog([]); setSession(session + 1); setTab('chat') }}>✎</button>
+      </header>
+      {menu && (
+        <div className="shade" onClick={() => setMenu(false)}>
+          <nav className="glass drawer">
+            <strong>Otak Kedua</strong>
+            {[['chat', 'Chat'], ['', 'Lihat otak'], ['repo', 'Sambungkan repo'], ['key', 'Model dan API key']].map(([id, label]) => (
+              <button key={label} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
+            ))}
+            <small>{status}</small>
+          </nav>
+        </div>
+      )}
+      {tab === 'repo' && (
+        <form className="glass sheet" onSubmit={e => { e.preventDefault(); load() }}>
+          <p>Isi repo public buat jadi ingatan AI. Boleh dilewati.</p>
+          <input value={repo} onChange={e => setRepo(e.target.value)} placeholder="namauser/namarepo" aria-label="Repo GitHub" />
+          <button className="main">Muat repo</button>
+          <small>{status}</small>
+        </form>
+      )}
 
       {tab === 'key' && (
         <section className="glass sheet">
+          <small>{status}</small>
           <input type="password" value={key} placeholder="Tempel API key" aria-label="API key"
             onChange={e => { const k = e.target.value.trim(); setKey(k); setProvider(detect(k) || provider) }} />
           <select value={provider} onChange={e => setProvider(e.target.value)} aria-label="Provider">
@@ -122,10 +145,9 @@ export default function Page() {
           ))}
         </section>
       )}
-      <section className="glass sheet" style={{ display: tab === 'chat' ? 'grid' : 'none' }}>
-        <small>{model ? `Model: ${model}` : 'Pakai AI bawaan'}</small>
-        <Chat notes={notes} log={log} setLog={setLog} />
-      </section>
+      <main className="chat" style={{ display: tab === 'chat' ? 'flex' : 'none' }}>
+        <Chat key={session} notes={notes} log={log} setLog={setLog} />
+      </main>
       {tab === 'note' && note && (
         <section className="glass sheet">
           <strong>{note.id}</strong>
@@ -133,12 +155,6 @@ export default function Page() {
         </section>
       )}
 
-      <nav className="glass dock">
-        <button onClick={() => setTab('')}>Otak</button>
-        <button onClick={() => setTab(tab === 'key' ? '' : 'key')}>API key</button>
-        <button onClick={() => setTab(tab === 'chat' ? '' : 'chat')}>Chat</button>
-        {status && <button disabled>{status}</button>}
-      </nav>
     </>
   )
 }
