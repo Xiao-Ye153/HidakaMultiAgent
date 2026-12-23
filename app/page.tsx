@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import Chat from './Chat'
 import Settings from './Settings'
 import Universe from './Universe'
+import ModelPicker from './ModelPicker'
+import { useOverlay } from './back'
 
 type Note = { id: string; text: string; group: string }
 
@@ -11,7 +13,23 @@ export default function Page() {
   const graph = useRef<any>(null)
   const [repo, setRepo] = useState('')
   const [status, setStatus] = useState('')
-  const [tab, setTab] = useState('chat')
+  const [tab, setTabState] = useState('chat')
+  const [pick, setPick] = useState(false)
+  const setTab = (t: string) => {
+    if (t === tab && !history.state?.o) return
+    history[history.state?.o ? 'replaceState' : 'pushState'](null, '', t === 'chat' ? location.pathname : `#${t || 'otak'}`)
+    setTabState(t)
+  }
+  useEffect(() => {
+    const read = () => {
+      const h = location.hash.slice(1)
+      if (history.state?.o) return
+      setTabState(h === 'otak' ? '' : ['proyek', 'code', 'artefak', 'key'].includes(h) ? h : 'chat')
+    }
+    read()
+    addEventListener('popstate', read)
+    return () => removeEventListener('popstate', read)
+  }, [])
   const [menu, setMenu] = useState(false)
   const [note, setNote] = useState<Note | null>(null)
   const [notes, setNotes] = useState<Note[]>([])
@@ -67,10 +85,13 @@ export default function Page() {
     const out = chats.filter(c => c.id !== id)
     setChats(out); localStorage.setItem('chats', JSON.stringify(out)); setView(null); newChat()
   }
-  const codes = chats.flatMap(c => c.log.flatMap(([who, t]) => Array.from(t.matchAll(/```(\w*)\n([\s\S]*?)```/g), m => ({ chat: c.id, title: c.log[0]?.[1] || 'Chat', who, lang: m[1], code: m[2] }))))
+  const codes = chats.flatMap(c => c.log.flatMap(([who, t]) => Array.from(t.matchAll(/```(\w*)[^\n]*\n([\s\S]*?)```/g), m => ({ chat: c.id, title: c.log[0]?.[1] || 'Chat', who, lang: m[1], code: m[2] }))))
   const pages = codes.filter(c => c.lang === 'html').filter((c, i, a) => a.map(x => x.chat).lastIndexOf(c.chat) === i)
 
   const data = useRef<any>(null)
+  useOverlay(view !== null, 'lihat', () => { setView(null); setDots(false) })
+  useOverlay(menu, 'menu', () => setMenu(false))
+  useOverlay(pick, 'model', () => setPick(false))
   useEffect(() => {
     const saved = localStorage.getItem('repo')
     if (saved) { setRepo(saved); load(saved) }
@@ -114,9 +135,10 @@ export default function Page() {
       <div ref={box} className="graph" />
       <header className="bar">
         <button aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
-        <button className="pill" onClick={() => setTab('key')}>{model || 'AI bawaan'} ▾</button>
+        <button className="pill" onClick={() => setPick(true)}>{model || 'AI bawaan'} ▾</button>
         <button aria-label="Chat baru" onClick={newChat}>✎</button>
       </header>
+      {pick && <ModelPicker model={model} setModel={setModel} onClose={() => setPick(false)} onSettings={() => { setTab('key'); setPick(false) }} />}
       {menu && (
         <div className="shade" onClick={() => setMenu(false)}>
           <nav className="drawer">
