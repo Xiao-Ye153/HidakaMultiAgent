@@ -1,86 +1,129 @@
 'use client'
 import { useEffect, useRef } from 'react'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
 type Note = { id: string; text: string; group: string }
-type P = [number, number, number]
-const rnd = (i: number, k: number) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x) }
+const N = 45000
+const R = Math.random, TAU = Math.PI * 2, gauss = () => (R() + R() + R() - 1.5) / 1.5
 
-function place(mode: string, i: number, total: number, g: number): P {
-  const a = rnd(i, 1), b = rnd(i, 2), c = rnd(i, 3), t = a * Math.PI * 2
+function shape(mode: string, i: number): [number, number, number, number] {
+  const t = R() * TAU, u = R(), q = Math.acos(2 * R() - 1), k = i / N
+  const ball = (r: number, x = 0, y = 0, z = 0, h = 0.6): [number, number, number, number] => [x + r * Math.sin(q) * Math.cos(t), y + r * Math.cos(q), z + r * Math.sin(q) * Math.sin(t), h]
   if (mode === 'blackhole') {
-    if (i % 4 === 0) { const y = (b - 0.5) * 2.6, w = 0.04 + Math.abs(y) * 0.14; return [Math.cos(t) * w, y, Math.sin(t) * w] }
-    const r = 0.34 + b * b * 0.9
-    return [Math.cos(t) * r, (c - 0.5) * 0.06, Math.sin(t) * r]
+    if (k < 0.55) { const r = 0.62 + Math.pow(u, 2.2) * 2.1; return [Math.cos(t) * r, gauss() * 0.04, Math.sin(t) * r, 0.09 + u * 0.03] }
+    if (k < 0.72) { const r = 0.6 + Math.abs(gauss()) * 0.16; return [Math.cos(t) * r, Math.sin(t) * r, gauss() * 0.05, 1.1] }
+    if (k < 0.9) { const y = gauss() * 3, w = 0.03 + Math.abs(y) * 0.14; return [Math.cos(t) * w * u, y, Math.sin(t) * w * u, 0.6] }
+    return ball(1.4 + u * 2.5, 0, 0, 0, 0.11)
   }
-  if (mode === 'galaksi') { const r = Math.pow(b, 0.7) * 1.2, s = (i % 3) * 2.094 + r * 4 + c * 0.6; return [Math.cos(s) * r, (a - 0.5) * 0.12 * (1.3 - r), Math.sin(s) * r] }
-  if (mode === 'gugusan') { const h = g * 2.4, r = Math.pow(c, 1.6) * 0.45, q = Math.acos(2 * b - 1); return [Math.cos(h) * 0.6 + r * Math.sin(q) * Math.cos(t), Math.sin(g * 1.7) * 0.5 + r * Math.cos(q), Math.sin(h) * 0.6 + r * Math.sin(q) * Math.sin(t)] }
-  if (mode === 'bola') { const y = 1 - (2 * (i + 0.5)) / total, r = Math.sqrt(1 - y * y), s = i * 2.39996; return [Math.cos(s) * r * 0.85, y * 0.85, Math.sin(s) * r * 0.85] }
+  if (mode === 'galaksi') { if (k < 0.2) return ball(Math.abs(gauss()) * 0.4, 0, 0, 0, 0.11); const r = Math.pow(u, 0.6) * 2.4, a = (i % 4) * (TAU / 4) + r * 2.6 + gauss() * 0.35; return [Math.cos(a) * r, gauss() * 0.12, Math.sin(a) * r, 0.55 + u * 0.2] }
+  if (mode === 'gugusan') { const g = i % 7, a = g * 2.4; return ball(Math.pow(u, 1.8) * 0.8, Math.cos(a) * 1.3, Math.sin(g * 1.9), Math.sin(a) * 1.3, g / 7) }
+  if (mode === 'bola') { if (k < 0.75) return ball(1.35, 0, 0, 0, 0.58); const r = 1.6 + (i % 4) * 0.22; return [Math.cos(t) * r, -1.45, Math.sin(t) * r, 0.55] }
   if (mode === 'otak') {
-    if (i % 6 === 0) return [Math.cos(t) * 0.07, 0.25 + b * 0.95, Math.sin(t) * 0.07 - 0.1 * b]
-    const q = Math.acos(2 * b - 1), w = 1 + Math.sin(t * 7) * Math.sin(q * 9) * 0.09, x = Math.sin(q) * Math.cos(t) * 0.62 * w
-    return [x + (x > 0 ? 0.05 : -0.05), Math.cos(q) * 0.48 * w - 0.3, Math.sin(q) * Math.sin(t) * 0.75 * w]
+    if (k < 0.14) { const y = -0.3 - u * 1.9; return [Math.cos(t) * 0.09, y, Math.sin(t) * 0.09 - u * 0.25 + (Math.sin(y * 28) > 0.7 ? 0.1 : 0), 0.52] }
+    const w = 1 + Math.sin(t * 9) * Math.sin(q * 11) * 0.1, x = Math.sin(q) * Math.cos(t) * 0.95 * w
+    return [x + Math.sign(x) * 0.07, Math.cos(q) * 0.75 * w + 0.45, Math.sin(q) * Math.sin(t) * 1.15 * w, 0.52 + u * 0.08]
   }
-  const row = Math.floor(i / 24)
-  return [((i % 24) / 23 - 0.5) * 1.8, (row / Math.max(1, Math.ceil(total / 24) - 1) - 0.5) * 2, 0]
+  const row = Math.floor(R() * 22), col = Math.floor(R() * 14)
+  return [(col / 13 - 0.5) * 2.4 + gauss() * 0.02, (row / 21 - 0.5) * 3.8 + gauss() * 0.02, 0, row / 22]
 }
 
 export default function Universe({ mode, notes, onPick }: { mode: string; notes: Note[]; onPick: (n: Note) => void }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const state = useRef({ pos: [] as P[], yaw: 0, down: 0, moved: 0, hit: [] as [number, number, Note][] })
+  const box = useRef<HTMLDivElement>(null)
+  const apply = useRef<(m: string) => void>(() => {})
+  const current = useRef(mode)
+  current.current = mode
 
   useEffect(() => {
-    const cv = ref.current!, cx = cv.getContext('2d')!, st = state.current
-    const groups = Array.from(new Set(notes.map(n => n.group)))
-    const total = Math.max(900, notes.length)
-    const target = Array.from({ length: total }, (_, i) => place(mode, i, total, i < notes.length ? groups.indexOf(notes[i].group) : i % 6))
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    let frame = 0
-    const draw = () => {
-      const d = Math.min(devicePixelRatio, 1.5), w = cv.clientWidth, h = cv.clientHeight
-      if (cv.width !== Math.round(w * d)) { cv.width = w * d; cv.height = h * d }
-      cx.setTransform(d, 0, 0, d, 0, 0)
-      cx.globalCompositeOperation = 'source-over'; cx.fillStyle = '#03060a'; cx.fillRect(0, 0, w, h)
-      cx.globalCompositeOperation = 'lighter'
-      if (!still && !st.down && mode !== 'matriks') st.yaw += 0.003
-      const yaw = mode === 'matriks' ? 0 : st.yaw, tilt = mode === 'galaksi' ? 0.5 : mode === 'blackhole' ? 0.18 : 0, S = w * 0.4
-      st.hit = []
-      target.forEach((to, i) => {
-        const p = (st.pos[i] ||= [0, 0, 0])
-        for (let k = 0; k < 3; k++) p[k] += (to[k] - p[k]) * (still ? 1 : 0.06)
-        const x = p[0] * Math.cos(yaw) - p[2] * Math.sin(yaw), z = p[0] * Math.sin(yaw) + p[2] * Math.cos(yaw)
-        const y = p[1] * Math.cos(tilt) - z * Math.sin(tilt), z2 = p[1] * Math.sin(tilt) + z * Math.cos(tilt)
-        const f = 3 / (3 + z2), sx = w / 2 + x * S * f, sy = h / 2 + y * S * f, file = i < notes.length
-        const hue = mode === 'blackhole' ? 38 : mode === 'otak' ? 190 : mode === 'galaksi' || mode === 'bola' ? 210 : (i < notes.length ? groups.indexOf(notes[i].group) : i % 6) * 67
-        cx.fillStyle = `hsla(${hue},80%,${file ? 70 : 62}%,${file ? 0.95 : 0.45})`
-        const s = (file ? 4.5 : 1.4) * f
-        cx.fillRect(sx - s / 2, sy - s / 2, s, s)
-        if (file) st.hit.push([sx, sy, notes[i]])
-      })
-      if (mode === 'blackhole') {
-        const R = S * 0.27, glow = cx.createRadialGradient(w / 2, h / 2, R * 0.9, w / 2, h / 2, R * 2.4)
-        glow.addColorStop(0, '#ffd48add'); glow.addColorStop(0.25, '#ff9d2e55'); glow.addColorStop(1, '#0000')
-        cx.fillStyle = glow; cx.fillRect(0, 0, w, h)
-        cx.globalCompositeOperation = 'source-over'; cx.fillStyle = '#000'
-        cx.beginPath(); cx.arc(w / 2, h / 2, R, 0, 7); cx.fill()
-        cx.fillStyle = '#ffe2b0'; cx.fillRect(0, h / 2 - 1, w, 2)
-      }
-      frame = requestAnimationFrame(draw)
-    }
-    draw()
-    return () => cancelAnimationFrame(frame)
-  }, [mode, notes])
+    const el = box.current!, w = el.clientWidth, h = el.clientHeight
+    const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' })
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(w, h); el.appendChild(renderer.domElement)
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 100)
+    camera.position.set(0, 1, 5.2)
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 1.5; controls.maxDistance = 12
+    controls.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; controls.autoRotateSpeed = 0.5
+    const composer = new EffectComposer(renderer)
+    composer.addPass(new RenderPass(scene, camera))
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 1.1, 0.7, 0.05))
 
-  return (
-    <canvas ref={ref} className="universe"
-      onPointerDown={e => { state.current.down = e.clientX || 1; state.current.moved = 0 }}
-      onPointerMove={e => { const st = state.current; if (!st.down) return; const dx = e.clientX - st.down; st.yaw += dx * 0.008; st.moved += Math.abs(dx); st.down = e.clientX }}
-      onPointerCancel={() => { state.current.down = 0 }}
-      onPointerUp={e => {
-        const st = state.current; st.down = 0
-        if (st.moved > 8) return
-        const r = e.currentTarget.getBoundingClientRect()
-        const near = st.hit.find(([x, y]) => Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top) < 16)
-        if (near) onPick(near[2])
-      }} />
-  )
+    const geo = new THREE.BufferGeometry()
+    const from = new THREE.BufferAttribute(new Float32Array(N * 4), 4), to = new THREE.BufferAttribute(new Float32Array(N * 4), 4)
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3))
+    geo.setAttribute('a', from); geo.setAttribute('b', to)
+    geo.setAttribute('seed', new THREE.BufferAttribute(Float32Array.from({ length: N }, R), 1))
+    const uni = { time: { value: 0 }, mixv: { value: 1 }, swirl: { value: 0 } }
+    const mat = new THREE.ShaderMaterial({
+      uniforms: uni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute vec4 a,b;attribute float seed;uniform float time,mixv,swirl;varying vec3 c;
+        void main(){float m=smoothstep(0.,1.,clamp(mixv*1.5-seed*.5,0.,1.));vec4 p=mix(a,b,m);
+        float r=length(p.xz),s=swirl*time/(r+.35);p.xz=mat2(cos(s),-sin(s),sin(s),cos(s))*p.xz;
+        p.xyz+=sin(time*.8+seed*40.)*.012+sin(m*3.1416)*(seed-.5)*1.2;
+        c=clamp(abs(mod(p.w*6.+vec3(0,4,2),6.)-3.)-1.,0.,1.)*.75+.25;c*=.45+.4*sin(time*2.+seed*90.)*sin(seed*17.)+.2;
+        vec4 v=modelViewMatrix*vec4(p.xyz,1.);if(b.w>1.){float g=time*.6/r;vec3 o=mix(a.xyz,mat3(cos(g),sin(g),0,-sin(g),cos(g),0,0,0,1)*b.xyz,m);v=modelViewMatrix*vec4(0,0,0,1)+vec4(o,0);}gl_PointSize=(seed>.985?34.:9.+seed*8.)/-v.z;gl_Position=projectionMatrix*v;}`,
+      fragmentShader: `varying vec3 c;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(c,pow(1.-d*2.,1.6)*.8);}`,
+    })
+    const cloud = new THREE.Points(geo, mat); cloud.frustumCulled = false; scene.add(cloud)
+
+    const sky = new THREE.BufferGeometry()
+    sky.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: 15000 }, () => gauss() * 30), 3))
+    scene.add(new THREE.Points(sky, new THREE.PointsMaterial({ size: 0.05, color: 0x8899bb })))
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(0.55, 48, 48), new THREE.MeshBasicMaterial({ color: 0x000000 }))
+    const flare = new THREE.Mesh(new THREE.PlaneGeometry(12, 0.012), new THREE.MeshBasicMaterial({ color: 0xffdca8, side: THREE.DoubleSide }))
+    scene.add(hole, flare)
+
+    const groups = Array.from(new Set(notes.map(n => n.group)))
+    const spots = notes.map((_, i) => { const y = 1 - (2 * (i + 0.5)) / notes.length, r = Math.sqrt(1 - y * y), a = i * 2.39996; return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(1.75) })
+    const files = new THREE.Group()
+    spots.forEach((p, i) => {
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL((groups.indexOf(notes[i].group) * 0.17) % 1, 0.9, 0.7) }))
+      dot.position.copy(p); files.add(dot)
+    })
+    const beams = new THREE.BufferGeometry().setFromPoints(spots.flatMap(p => [new THREE.Vector3(), p]))
+    files.add(new THREE.LineSegments(beams, new THREE.LineBasicMaterial({ color: 0x6688aa, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending })))
+    scene.add(files)
+
+    apply.current = (m: string) => {
+      const a = from.array as Float32Array, b = to.array as Float32Array, k = uni.mixv.value
+      for (let i = 0; i < N * 4; i++) a[i] += (b[i] - a[i]) * k
+      for (let i = 0; i < N; i++) b.set(shape(m, i), i * 4)
+      from.needsUpdate = to.needsUpdate = true; uni.mixv.value = 0
+      uni.swirl.value = m === 'blackhole' ? 0.5 : m === 'galaksi' ? 0.08 : 0
+      hole.visible = flare.visible = m === 'blackhole'
+      controls.autoRotate = m !== 'matriks'
+      camera.position.set(0, m === 'galaksi' ? 3 : m === 'blackhole' ? 0.9 : 0, m === 'galaksi' ? 4 : 5.2)
+    }
+    apply.current(current.current)
+
+    let downX = 0, downY = 0
+    const down = (e: PointerEvent) => { downX = e.clientX; downY = e.clientY }
+    const up = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 8) return
+      const r = el.getBoundingClientRect()
+      const i = spots.findIndex(p => { const v = p.clone().project(camera); return v.z < 1 && Math.hypot((v.x + 1) * r.width / 2 - e.clientX + r.left, (1 - v.y) * r.height / 2 - e.clientY + r.top) < 18 })
+      if (i >= 0) onPick(notes[i])
+    }
+    renderer.domElement.addEventListener('pointerdown', down)
+    renderer.domElement.addEventListener('pointerup', up)
+
+    const clock = new THREE.Clock()
+    renderer.setAnimationLoop(() => {
+      const dt = clock.getDelta()
+      uni.time.value += dt; uni.mixv.value = Math.min(1, uni.mixv.value + dt * 0.55)
+      flare.quaternion.copy(camera.quaternion); flare.position.copy(camera.position).normalize().multiplyScalar(-0.6)
+      controls.update(); composer.render()
+    })
+    return () => {
+      renderer.setAnimationLoop(null); controls.dispose(); composer.dispose()
+      scene.traverse((o: any) => { o.geometry?.dispose(); o.material?.dispose() })
+      renderer.dispose(); renderer.domElement.remove()
+    }
+  }, [notes])
+
+  useEffect(() => { apply.current(mode) }, [mode])
+
+  return <div ref={box} className="universe" />
 }
