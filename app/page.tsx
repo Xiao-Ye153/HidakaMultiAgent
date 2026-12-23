@@ -42,6 +42,7 @@ export default function Page() {
         .linkOpacity(0.25)
         .onNodeClick((n: Note) => { setNote(n); setTab('note') })
       graph.current.renderer().setPixelRatio(Math.min(devicePixelRatio, 1.5))
+      if (data.current) graph.current.graphData(data.current)
       resize()
       addEventListener('resize', resize)
     })
@@ -69,8 +70,14 @@ export default function Page() {
   const codes = chats.flatMap(c => c.log.flatMap(([who, t]) => Array.from(t.matchAll(/```(\w*)\n([\s\S]*?)```/g), m => ({ chat: c.id, title: c.log[0]?.[1] || 'Chat', who, lang: m[1], code: m[2] }))))
   const pages = codes.filter(c => c.lang === 'html').filter((c, i, a) => a.map(x => x.chat).lastIndexOf(c.chat) === i)
 
-  async function load() {
-    const name = repo.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '')
+  const data = useRef<any>(null)
+  useEffect(() => {
+    const saved = localStorage.getItem('repo')
+    if (saved) { setRepo(saved); load(saved) }
+  }, [])
+
+  async function load(target = repo) {
+    const name = target.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '')
     setStatus('Membaca repo…')
     try {
       const res = await fetch(`https://api.github.com/repos/${name}/git/trees/HEAD?recursive=1`)
@@ -93,7 +100,9 @@ export default function Page() {
         }
       })
       setNotes(notes)
-      graph.current?.graphData({ nodes: notes, links })
+      data.current = { nodes: notes, links }
+      graph.current?.graphData(data.current)
+      localStorage.setItem('repo', name)
       setStatus(`${notes.length} file, ${links.length} koneksi`)
     } catch (e: any) {
       setStatus(e.message)
@@ -180,7 +189,7 @@ export default function Page() {
         <div className="viewer">
           <header>
             <button aria-label="Kembali" onClick={() => { setView(null); setDots(false) }}>←</button>
-            <strong>Preview</strong>
+            <strong>Artefak</strong>
             <button aria-label="Opsi" onClick={() => setDots(!dots)}>⋮</button>
           </header>
           {dots && (
