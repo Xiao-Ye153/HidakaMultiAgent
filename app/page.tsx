@@ -15,14 +15,16 @@ export default function Page() {
   const [status, setStatus] = useState('')
   const [tab, setTab] = useState('chat')
   const [menu, setMenu] = useState(false)
-  const [session, setSession] = useState(0)
   const [note, setNote] = useState<Note | null>(null)
   const [provider, setProvider] = useState('openrouter')
   const [key, setKey] = useState('')
   const [models, setModels] = useState<Model[]>([])
   const [find, setFind] = useState('')
   const [notes, setNotes] = useState<Note[]>([])
-  const [log, setLog] = useState<string[][]>([])
+  const [chats, setChats] = useState<{ id: number; log: string[][] }[]>([])
+  const [id, setId] = useState(1)
+  const [view, setView] = useState<string | null>(null)
+  const [dots, setDots] = useState(false)
   const [model, setModel] = useState('')
 
   useEffect(() => {
@@ -47,6 +49,27 @@ export default function Page() {
     })
     return () => { dead = true; removeEventListener('resize', resize); graph.current?._destructor() }
   }, [])
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('chats') || '[]')
+      if (saved.length) { setChats(saved); setId(saved[0].id) }
+    } catch {}
+  }, [])
+
+  const log = chats.find(c => c.id === id)?.log || []
+  const setLog = (next: string[][]) => setChats(all => {
+    const out = [{ id, log: next }, ...all.filter(c => c.id !== id)].slice(0, 30)
+    try { localStorage.setItem('chats', JSON.stringify(out)) } catch {}
+    return out
+  })
+  const newChat = () => { setId(Date.now()); setTab('chat'); setMenu(false) }
+  const remove = () => {
+    const out = chats.filter(c => c.id !== id)
+    setChats(out); localStorage.setItem('chats', JSON.stringify(out)); setView(null); newChat()
+  }
+  const codes = chats.flatMap(c => c.log.flatMap(([who, t]) => Array.from(t.matchAll(/```(\w*)\n([\s\S]*?)```/g), m => ({ chat: c.id, title: c.log[0]?.[1] || 'Chat', who, lang: m[1], code: m[2] }))))
+  const pages = codes.filter(c => c.lang === 'html').filter((c, i, a) => a.map(x => x.chat).lastIndexOf(c.chat) === i)
 
   async function load() {
     const name = repo.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '')
@@ -103,26 +126,57 @@ export default function Page() {
       <header className="bar">
         <button aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
         <button className="pill" onClick={() => setTab('key')}>{model || 'AI bawaan'} ▾</button>
-        <button aria-label="Chat baru" onClick={() => { setLog([]); setSession(session + 1); setTab('chat') }}>✎</button>
+        <button aria-label="Chat baru" onClick={newChat}>✎</button>
       </header>
       {menu && (
         <div className="shade" onClick={() => setMenu(false)}>
-          <nav className="glass drawer">
-            <strong>Otak Kedua</strong>
-            {[['chat', 'Chat'], ['', 'Lihat otak'], ['repo', 'Sambungkan repo'], ['key', 'Model dan API key']].map(([id, label]) => (
-              <button key={label} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
-            ))}
-            <small>{status}</small>
+          <nav className="drawer">
+            <h2>Hidaka</h2>
+            <small>Terbaru</small>
+            {chats.map(c => <button key={c.id} onClick={() => { setId(c.id); setTab('chat') }}>{c.log[0]?.[1].slice(0, 40)}</button>)}
+            <footer>
+              <button aria-label="Pengaturan" onClick={() => setTab('key')}>⚙</button>
+              <button className="main" onClick={newChat}>✎ Chat baru</button>
+            </footer>
           </nav>
         </div>
       )}
-      {tab === 'repo' && (
-        <form className="glass sheet" onSubmit={e => { e.preventDefault(); load() }}>
-          <p>Isi repo public buat jadi ingatan AI. Boleh dilewati.</p>
-          <input value={repo} onChange={e => setRepo(e.target.value)} placeholder="namauser/namarepo" aria-label="Repo GitHub" />
-          <button className="main">Muat repo</button>
+      {tab === 'proyek' && (
+        <section className="page">
+          <h1>Proyek</h1>
+          <form onSubmit={e => { e.preventDefault(); load() }}>
+            <input value={repo} onChange={e => setRepo(e.target.value)} placeholder="namauser/namarepo (public)" aria-label="Repo GitHub" />
+            <button className="main">Muat</button>
+          </form>
           <small>{status}</small>
-        </form>
+          <button onClick={() => setTab('')}>Lihat otak 3D</button>
+          {notes.map(n => <button key={n.id} onClick={() => { setNote(n); setTab('note') }}>{n.id}</button>)}
+        </section>
+      )}
+      {tab === 'code' && (
+        <section className="page">
+          <h1>Code</h1>
+          {!codes.length && <p>Belum ada kode. Minta Hidaka bikin sesuatu di Chat.</p>}
+          {codes.map((c, i) => (
+            <details key={i}>
+              <summary>{c.title.slice(0, 40)} ({c.lang || 'teks'}, {c.who})</summary>
+              <button onClick={() => navigator.clipboard.writeText(c.code)}>Salin</button>
+              <pre>{c.code}</pre>
+            </details>
+          ))}
+        </section>
+      )}
+      {tab === 'artefak' && (
+        <section className="page">
+          <h1>Artefak</h1>
+          {!pages.length && <p>Hasil web dari chat muncul di sini.</p>}
+          {pages.map((c, i) => (
+            <button className="card" key={i} onClick={() => { setId(c.chat); setView(c.code) }}>
+              <iframe sandbox="" srcDoc={c.code} tabIndex={-1} title={c.title} />
+              <span>{c.title.slice(0, 40)}</span>
+            </button>
+          ))}
+        </section>
       )}
 
       {tab === 'key' && (
@@ -146,8 +200,31 @@ export default function Page() {
         </section>
       )}
       <main className="chat" style={{ display: tab === 'chat' ? 'flex' : 'none' }}>
-        <Chat key={session} notes={notes} log={log} setLog={setLog} />
+        <Chat key={id} notes={notes} log={log} setLog={setLog} onPreview={setView} />
       </main>
+      <nav className="tabs">
+        {[['chat', 'Chat'], ['proyek', 'Proyek'], ['code', 'Code'], ['artefak', 'Artefak']].map(([t, label]) => (
+          <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{label}</button>
+        ))}
+      </nav>
+      {view !== null && (
+        <div className="viewer">
+          <header>
+            <button aria-label="Kembali" onClick={() => { setView(null); setDots(false) }}>←</button>
+            <strong>Preview</strong>
+            <button aria-label="Opsi" onClick={() => setDots(!dots)}>⋮</button>
+          </header>
+          {dots && (
+            <div className="glass pop">
+              <button onClick={() => { setView(null); setDots(false); setTab('chat') }}>Buka chat</button>
+              <button onClick={() => { navigator.clipboard.writeText(view); setDots(false) }}>Salin kode</button>
+              <a download="hidaka.html" href={`data:application/octet-stream;charset=utf-8,${encodeURIComponent(view)}`}>Unduh HTML</a>
+              <button className="danger" onClick={() => { setDots(false); if (confirm('Hapus chat ini?')) remove() }}>Hapus</button>
+            </div>
+          )}
+          <iframe title="Preview" sandbox="allow-scripts" srcDoc={view} />
+        </div>
+      )}
       {tab === 'note' && note && (
         <section className="glass sheet">
           <strong>{note.id}</strong>
