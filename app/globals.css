@@ -85,3 +85,10 @@ code{background:#ffffff14;border-radius:5px;padding:0 4px}
 .bottom{position:absolute;left:0;right:0;bottom:0;max-height:80vh;overflow:auto;background:#141c23;border-radius:28px 28px 0 0;padding:14px 18px calc(20px + env(safe-area-inset-bottom));animation:up .35s ease-out}
 .bottom header{display:flex;align-items:center;gap:12px}.bottom header button{background:none}
 .bottom details{border-left:1px solid #ffffff33;padding:10px 0 10px 16px}
+.tabs{transition:transform .35s cubic-bezier(.2,1,.3,1)}
+.sheet-open .tabs{transform:translateY(110%)}
+body>.shade{z-index:8}
+.viewer{animation:up .35s cubic-bezier(.2,1,.3,1)}
+.art span{min-width:0;word-break:break-all}
+body:has(.bottom) .tabs{transform:translateY(110%)}
+.bottom .wide{width:100%;margin-top:8px;flex:none}
