@@ -16,13 +16,15 @@ async function builtin(system: string, user: string) {
     signal: AbortSignal.timeout(55000),
   })
   if (!res.ok) throw new Error(`AI bawaan gagal (${res.status}). Coba pakai API key.`)
-  return (await res.text()).split('\n').map(l => { try { const j = JSON.parse(l); return j.type === 'delta' ? j.delta : '' } catch { return '' } }).join('')
+  const out = (await res.text()).split('\n').map(l => { try { const j = JSON.parse(l); return j.type === 'delta' ? j.delta : '' } catch { return '' } }).join('')
+  if (out.includes('pengguna anonim')) throw new Error('Batas AI bawaan tercapai. Persingkat pesan atau pakai API key.')
+  return out
 }
 
 export async function POST(req: Request) {
   try {
     const { provider, key, model, system, user } = await req.json()
-    if (!key || !model) return Response.json({ text: await builtin(system, user) })
+    if (!key || !model) return Response.json({ text: await builtin(system, `[Instruksi: ${system}]\n\n${user}`) })
     let url = '', headers: Record<string, string> = { 'content-type': 'application/json' }, body: object
     if (provider === 'anthropic') {
       url = 'https://api.anthropic.com/v1/messages'
