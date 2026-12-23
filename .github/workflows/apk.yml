@@ -1,0 +1,28 @@
+name: Build APK
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: URL web (https)
+        required: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - env:
+          URL: ${{ inputs.url }}
+        run: |
+          npm init -y
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          mkdir www && echo ok > www/index.html
+          node -e 'require("fs").writeFileSync("capacitor.config.json",JSON.stringify({appId:"id.hidaka.otak",appName:"Otak Kedua",webDir:"www",server:{url:process.env.URL}}))'
+          npx cap add android
+          cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otak-kedua-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
