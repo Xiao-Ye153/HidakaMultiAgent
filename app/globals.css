@@ -69,3 +69,5 @@ code{background:#ffffff14;border-radius:5px;padding:0 4px}
 .item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:none;text-align:left;border-bottom:1px solid #ffffff14;border-radius:0;padding:12px 2px;word-break:break-all}
 .item span{opacity:.6;white-space:nowrap}.item input[type=checkbox]{flex:none;width:22px;height:22px;accent-color:#ffb547}
 .settings textarea{background:#ffffff0d;border-radius:14px;width:100%}
+.clip{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#ffffff14;font-size:24px;flex:none}
+.files{display:flex;gap:6px;overflow-x:auto;padding:0 12px 6px}.files button{flex-shrink:0;font-size:12px}
