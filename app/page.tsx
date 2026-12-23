@@ -1,12 +1,10 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Chat from './Chat'
+import Settings from './Settings'
+import Universe from './Universe'
 
 type Note = { id: string; text: string; group: string }
-type Model = { id: string; tag: string }
-
-const detect = (k: string) =>
-  k.startsWith('sk-ant-') ? 'anthropic' : k.startsWith('sk-or-') ? 'openrouter' : k.startsWith('gsk_') ? 'groq' : k.startsWith('AIza') ? 'gemini' : k.startsWith('sk-') ? 'openai' : ''
 
 export default function Page() {
   const box = useRef<HTMLDivElement>(null)
@@ -16,22 +14,22 @@ export default function Page() {
   const [tab, setTab] = useState('chat')
   const [menu, setMenu] = useState(false)
   const [note, setNote] = useState<Note | null>(null)
-  const [provider, setProvider] = useState('openrouter')
-  const [key, setKey] = useState('')
-  const [models, setModels] = useState<Model[]>([])
-  const [find, setFind] = useState('')
   const [notes, setNotes] = useState<Note[]>([])
   const [chats, setChats] = useState<{ id: number; log: string[][] }[]>([])
   const [id, setId] = useState(1)
   const [view, setView] = useState<string | null>(null)
   const [dots, setDots] = useState(false)
+  const [mode, setMode] = useState('blackhole')
+
+  useEffect(() => {
+    if (tab === '' && mode === 'jaringan') graph.current?.resumeAnimation()
+    else graph.current?.pauseAnimation()
+  }, [tab, mode])
   const [model, setModel] = useState('')
 
   useEffect(() => {
     try {
-      setKey(localStorage.getItem('key') || '')
       setModel(localStorage.getItem('model') || '')
-      setProvider(localStorage.getItem('provider') || 'openrouter')
     } catch {}
     let dead = false
     const resize = () => graph.current?.width(innerWidth).height(innerHeight)
@@ -102,24 +100,6 @@ export default function Page() {
     }
   }
 
-  async function connect() {
-    setStatus('Mengecek key…')
-    setModels([])
-    try {
-      const res = await fetch('/api/models', { method: 'POST', body: JSON.stringify({ provider, key }) })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error)
-      setModels(json.models)
-      setStatus(`${json.models.length} model tersedia`)
-      localStorage.setItem('key', key)
-      localStorage.setItem('provider', provider)
-      localStorage.removeItem('model')
-      setModel('')
-    } catch (e: any) {
-      setStatus(e.message)
-    }
-  }
-
   return (
     <>
       <div ref={box} className="graph" />
@@ -179,25 +159,14 @@ export default function Page() {
         </section>
       )}
 
-      {tab === 'key' && (
-        <section className="glass sheet">
-          <small>{status}</small>
-          <input type="password" value={key} placeholder="Tempel API key" aria-label="API key"
-            onChange={e => { const k = e.target.value.trim(); setKey(k); setProvider(detect(k) || provider) }} />
-          <select value={provider} onChange={e => setProvider(e.target.value)} aria-label="Provider">
-            <option value="openrouter">OpenRouter</option>
-            <option value="anthropic">Claude</option>
-            <option value="gemini">Gemini</option>
-            <option value="openai">ChatGPT (OpenAI)</option>
-            <option value="groq">Groq</option>
-          </select>
-          <button className="main" onClick={connect}>Hubungkan</button>
-          <button onClick={() => { localStorage.removeItem('key'); localStorage.removeItem('model'); setKey(''); setModel(''); setModels([]) }}>Pakai AI bawaan</button>
-          {models.length > 0 && <input value={find} onChange={e => setFind(e.target.value)} placeholder="Cari model" />}
-          {models.filter(m => m.id.includes(find.toLowerCase())).slice(0, 60).map(m => (
-            <button className="row" key={m.id} onClick={() => { setModel(m.id); localStorage.setItem('model', m.id) }}><span>{m.id === model ? '✓ ' : ''}{m.id}</span><b>{m.tag}</b></button>
-          ))}
-        </section>
+      {tab === 'key' && <Settings model={model} setModel={setModel} onBack={() => setTab('chat')} />}
+      {tab === '' && (
+        <>
+          {mode !== 'jaringan' && <Universe mode={mode} notes={notes} onPick={n => { setNote(n); setTab('note') }} />}
+          <div className="modes">{['blackhole', 'galaksi', 'gugusan', 'bola', 'otak', 'matriks', 'jaringan'].map(m => (
+            <button key={m} className={m === mode ? 'on' : ''} onClick={() => setMode(m)}>{m}</button>
+          ))}</div>
+        </>
       )}
       <main className="chat" style={{ display: tab === 'chat' ? 'flex' : 'none' }}>
         <Chat key={id} notes={notes} log={log} setLog={setLog} onPreview={setView} />
