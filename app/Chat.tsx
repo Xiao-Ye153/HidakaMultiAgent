@@ -38,13 +38,38 @@ export default function Chat({ notes, log, setLog }: { notes: Note[]; log: strin
   }
 
   const html = [...log].reverse().map(([, t]) => t.match(/```html\n([\s\S]*?)```/)?.[1]).find(Boolean)
+  const body = (t: string) => t.split('```').map((part, i) => i % 2 === 0 ? <p key={i}>{part.trim()}</p> : (
+    <div className="code" key={i}>
+      <button onClick={() => navigator.clipboard.writeText(part.replace(/^\w*\n/, ''))}>Salin</button>
+      <pre>{part.replace(/^\w*\n/, '')}</pre>
+    </div>
+  ))
 
   return (
     <>
-      {log.map(([who, text], i) => <div key={i}><strong>{who}</strong><pre>{text}</pre></div>)}
-      {html && !busy && <iframe title="Preview" sandbox="allow-scripts" srcDoc={html} style={{ width: '100%', height: 280, border: 0, borderRadius: 14, background: '#fff' }} />}
-      <input value={ask} onChange={e => setAsk(e.target.value)} placeholder="Mau bikin apa?" />
-      <button className="main" disabled={!!busy || !ask.trim()} onClick={run}>{busy ? `${busy} kerja…` : 'Kirim'}</button>
+      <div className="feed">
+        {!log.length && (
+          <div className="empty">
+            <div className="orb" />
+            <h1>Mau bikin apa hari ini?</h1>
+            {['Bikin halaman login', 'Cek bug di kodeku', 'Bikin kalkulator web'].map(t => (
+              <button key={t} onClick={() => setAsk(t)}>{t}</button>
+            ))}
+          </div>
+        )}
+        {log.map(([who, text], i) => who === 'Kamu' ? <div className="me" key={i}>{text}</div> : (
+          <details className="step" key={i} open={i === log.length - 1}>
+            <summary>{who}</summary>
+            {body(text)}
+          </details>
+        ))}
+        {busy && <div className="step wait">{busy} lagi kerja…</div>}
+        {html && !busy && <iframe title="Preview" sandbox="allow-scripts" srcDoc={html} />}
+      </div>
+      <form className="glass composer" onSubmit={e => { e.preventDefault(); if (ask.trim() && !busy) { run(); setAsk('') } }}>
+        <textarea rows={1} value={ask} onChange={e => setAsk(e.target.value)} placeholder="Tulis tugas coding" />
+        <button className="main" aria-label="Kirim" disabled={!!busy || !ask.trim()}>↑</button>
+      </form>
     </>
   )
 }
