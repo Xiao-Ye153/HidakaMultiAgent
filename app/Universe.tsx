@@ -41,6 +41,11 @@ export default function Universe({ mode, notes, onPick }: { mode: string; notes:
     const el = box.current!, w = el.clientWidth, h = el.clientHeight
     const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' })
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(w, h); el.appendChild(renderer.domElement)
+    const overlay = document.createElement('canvas'), ink = overlay.getContext('2d')!, dpr = Math.min(devicePixelRatio, 2)
+    overlay.width = w * dpr; overlay.height = h * dpr
+    overlay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
+    el.appendChild(overlay); ink.scale(dpr, dpr)
+    let hits: { x: number; y: number; w: number; h: number; i: number }[] = []
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 100)
     camera.position.set(0, 1, 5.2)
     const controls = new OrbitControls(camera, renderer.domElement)
@@ -102,9 +107,30 @@ export default function Universe({ mode, notes, onPick }: { mode: string; notes:
     const down = (e: PointerEvent) => { downX = e.clientX; downY = e.clientY }
     const up = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 8) return
-      const r = el.getBoundingClientRect()
-      const i = spots.findIndex(p => { const v = p.clone().project(camera); return v.z < 1 && Math.hypot((v.x + 1) * r.width / 2 - e.clientX + r.left, (1 - v.y) * r.height / 2 - e.clientY + r.top) < 18 })
-      if (i >= 0) onPick(notes[i])
+      const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
+      const hit = hits.find(t => x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h)
+      if (hit) onPick(notes[hit.i])
+    }
+    const labels = () => {
+      ink.clearRect(0, 0, w, h); ink.font = '12px sans-serif'; ink.lineWidth = 1; hits = []
+      const used: number[][] = [[], []]
+      const seen = spots.map((p, i) => { const v = p.clone().project(camera); return { i, x: (v.x + 1) * w / 2, y: (1 - v.y) * h / 2, z: v.z } })
+        .filter(o => o.z < 1 && o.x > 0 && o.x < w && o.y > 0 && o.y < h).sort((a, b) => a.z - b.z)
+      for (const o of seen) {
+        hits.push({ x: o.x - 14, y: o.y - 14, w: 28, h: 28, i: o.i })
+        const side = o.x < w / 2 ? 0 : 1, y = Math.round(o.y / 26) * 26
+        if (y < 76 || y > h - 140 || used[side].includes(y) || used[side].length >= 8) continue
+        used[side].push(y)
+        const full = notes[o.i].id.split('/').pop()!, name = full.length > 20 ? full.slice(0, 18) + '…' : full
+        const tw = ink.measureText(name).width + 14, bx = side ? w - tw - 6 : 6, edge = side ? bx : bx + tw
+        const color = `hsl(${(groups.indexOf(notes[o.i].group) * 61) % 360},90%,72%)`
+        ink.strokeStyle = color; ink.globalAlpha = 0.65
+        ink.beginPath(); ink.moveTo(o.x, o.y); ink.lineTo(edge + (side ? -14 : 14), y); ink.lineTo(edge, y); ink.stroke()
+        ink.beginPath(); ink.arc(o.x, o.y, 4, 0, TAU); ink.stroke(); ink.globalAlpha = 1
+        ink.fillStyle = '#07121ccc'; ink.fillRect(bx, y - 11, tw, 22); ink.strokeRect(bx, y - 11, tw, 22)
+        ink.fillStyle = '#eaf6ff'; ink.fillText(name, bx + 7, y + 4)
+        hits.unshift({ x: bx, y: y - 13, w: tw, h: 26, i: o.i })
+      }
     }
     renderer.domElement.addEventListener('pointerdown', down)
     renderer.domElement.addEventListener('pointerup', up)
@@ -114,12 +140,12 @@ export default function Universe({ mode, notes, onPick }: { mode: string; notes:
       const dt = clock.getDelta()
       uni.time.value += dt; uni.mixv.value = Math.min(1, uni.mixv.value + dt * 0.55)
       flare.quaternion.copy(camera.quaternion); flare.position.copy(camera.position).normalize().multiplyScalar(-0.6)
-      controls.update(); composer.render()
+      controls.update(); composer.render(); labels()
     })
     return () => {
       renderer.setAnimationLoop(null); controls.dispose(); composer.dispose()
       scene.traverse((o: any) => { o.geometry?.dispose(); o.material?.dispose() })
-      renderer.dispose(); renderer.domElement.remove()
+      renderer.dispose(); renderer.domElement.remove(); overlay.remove()
     }
   }, [notes])
 
