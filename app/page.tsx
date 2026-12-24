@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import Chat from './Chat'
 import Settings from './Settings'
 import Universe from './Universe'
+import Icon from './Icon'
 import ModelPicker from './ModelPicker'
 import { useOverlay } from './back'
 
@@ -33,7 +34,7 @@ export default function Page() {
   const [menu, setMenu] = useState(false)
   const [note, setNote] = useState<Note | null>(null)
   const [notes, setNotes] = useState<Note[]>([])
-  const [chats, setChats] = useState<{ id: number; log: string[][] }[]>([])
+  const [chats, setChats] = useState<{ id: number; log: string[][]; title?: string }[]>([])
   const [id, setId] = useState(1)
   const [view, setView] = useState<string | null>(null)
   const [dots, setDots] = useState(false)
@@ -68,6 +69,7 @@ export default function Page() {
   }, [])
 
   useEffect(() => {
+    document.body.classList.toggle('light', localStorage.getItem('light') === '1')
     try {
       const saved = JSON.parse(localStorage.getItem('chats') || '[]')
       if (saved.length) { setChats(saved); setId(saved[0].id) }
@@ -76,7 +78,7 @@ export default function Page() {
 
   const log = chats.find(c => c.id === id)?.log || []
   const setLog = (next: string[][]) => setChats(all => {
-    const out = [{ id, log: next }, ...all.filter(c => c.id !== id)].slice(0, 30)
+    const out = [{ ...all.find(c => c.id === id), id, log: next }, ...all.filter(c => c.id !== id)].slice(0, 30)
     try { localStorage.setItem('chats', JSON.stringify(out)) } catch {}
     return out
   })
@@ -85,6 +87,9 @@ export default function Page() {
     const out = chats.filter(c => c.id !== id)
     setChats(out); localStorage.setItem('chats', JSON.stringify(out)); setView(null); newChat()
   }
+  const [q, setQ] = useState('')
+  const titleOf = (c: (typeof chats)[number]) => c.title || c.log[0]?.[1].slice(0, 40) || 'Chat'
+  const store = (out: typeof chats) => { setChats(out); localStorage.setItem('chats', JSON.stringify(out)) }
   const codes = chats.flatMap(c => c.log.flatMap(([who, t]) => Array.from(t.matchAll(/```(\w*)[^\n]*\n([\s\S]*?)```/g), m => ({ chat: c.id, title: c.log[0]?.[1] || 'Chat', who, lang: m[1], code: m[2] }))))
   const pages = codes.filter(c => c.lang === 'html').filter((c, i, a) => a.map(x => x.chat).lastIndexOf(c.chat) === i)
 
@@ -134,9 +139,9 @@ export default function Page() {
     <>
       <div ref={box} className="graph" />
       <header className="bar">
-        <button aria-label="Menu" onClick={() => setMenu(true)}>☰</button>
+        <button aria-label="Menu" onClick={() => setMenu(true)}><Icon n="menu" /></button>
         <button className="pill" onClick={() => setPick(true)}>{model || 'AI bawaan'} ▾</button>
-        <button aria-label="Chat baru" onClick={newChat}>✎</button>
+        <button aria-label="Chat baru" onClick={newChat}><Icon n="new" /></button>
       </header>
       {pick && <ModelPicker model={model} setModel={setModel} onClose={() => setPick(false)} onSettings={() => { setTab('key'); setPick(false) }} />}
       {menu && (
@@ -144,7 +149,17 @@ export default function Page() {
           <nav className="drawer">
             <h2>Hidaka</h2>
             <small>Terbaru</small>
-            {chats.map(c => <button key={c.id} onClick={() => { setId(c.id); setTab('chat') }}>{c.log[0]?.[1].slice(0, 40)}</button>)}
+            <input value={q} onClick={e => e.stopPropagation()} onChange={e => setQ(e.target.value)} placeholder="Cari chat" />
+            {chats.filter(c => (titleOf(c) + JSON.stringify(c.log.map(e => e[1]))).toLowerCase().includes(q.toLowerCase())).map(c => (
+              <div className="row" key={c.id}>
+                <button onClick={() => { setId(c.id); setTab('chat') }}>{titleOf(c)}</button>
+                <span onClick={e => e.stopPropagation()}>
+                  <button aria-label="Ganti nama" onClick={() => { const t = prompt('Nama chat', titleOf(c)); if (t) store(chats.map(x => x.id === c.id ? { ...x, title: t } : x)) }}>✎</button>
+                  <a aria-label="Ekspor" download="chat.md" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(c.log.filter(e => e[0] !== 'Langkah').map(e => `## ${e[0]}\n${e[1]}`).join('\n\n'))}`}>⤓</a>
+                  <button aria-label="Hapus" onClick={() => { if (confirm('Hapus chat ini?')) { store(chats.filter(x => x.id !== c.id)); if (c.id === id) setId(Date.now()) } }}>✕</button>
+                </span>
+              </div>
+            ))}
             <footer>
               <button aria-label="Pengaturan" onClick={() => setTab('key')}>⚙</button>
               <button className="main" onClick={newChat}>✎ Chat baru</button>
@@ -204,7 +219,7 @@ export default function Page() {
       </main>
       <nav className="tabs">
         {[['chat', 'Chat'], ['proyek', 'Proyek'], ['code', 'Code'], ['artefak', 'Artefak']].map(([t, label]) => (
-          <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{label}</button>
+          <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}><Icon n={t} />{label}</button>
         ))}
       </nav>
       {view !== null && (
