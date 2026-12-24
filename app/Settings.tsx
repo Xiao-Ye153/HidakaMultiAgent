@@ -64,6 +64,13 @@ export default function Settings({ model, setModel, onBack }: { model: string; s
         </label>
         <textarea rows={3} value={about} onChange={e => { setAbout(e.target.value); keep('about', e.target.value) }} placeholder="Ceritakan tentang kamu (stack, kebiasaan)" />
       </section>
+      <h3>Lainnya</h3>
+      <section>
+        {[['search', 'Pencarian web (Gemini saja)'], ['light', 'Tema terang']].map(([k, label]) => (
+          <label className="item" key={k}>{label}<input type="checkbox" role="switch" defaultChecked={get(k) === '1'} onChange={e => { keep(k, e.target.checked ? '1' : '0'); if (k === 'light') document.body.classList.toggle('light', e.target.checked) }} /></label>
+        ))}
+        <p>Ketik /ingat diikuti catatan di chat biar Hidaka mengingatnya.</p>
+      </section>
       <h3>Memori dan riwayat</h3>
       <section>
         <label className="item">Pakai memori repo<input type="checkbox" role="switch" checked={memory} onChange={e => { setMemory(e.target.checked); keep('memory', e.target.checked ? '1' : '0') }} /></label>
