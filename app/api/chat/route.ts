@@ -41,7 +41,7 @@ export async function POST(req: Request) {
       if (!root) throw new Error('Provider tidak dikenal.')
       url = `${root}/chat/completions`
       headers.Authorization = `Bearer ${key}`
-      body = { model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }
+      body = { model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], ...(provider === 'groq' && { max_tokens: 950 }) }
     }
     if (provider !== 'gemini') body = { ...body, stream: true }
     const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: req.signal })
