@@ -12,13 +12,13 @@ type Note = { id: string; text: string }
 type Step = { title: string; detail: string }
 type File_ = { name: string; thumb?: string }
 
-const persona = 'Nama kamu Hidaka, asisten coding buatan pengembang web ini. Jangan sebut nama layanan AI lain sebagai dirimu. Bahasa Indonesia santai, ringkas, Sapaan atau obrolan biasa dijawab singkat tanpa kode. Kamu cuma melihat potongan memori yang dikirim, jangan mengaku sudah membaca semua file.'
+const persona = 'Nama kamu Hidaka, asisten coding buatan pengembang web ini. Jangan sebut nama layanan AI lain sebagai dirimu. Web ini BISA menampilkan preview: tiap blok ```html lengkap otomatis jadi kartu Artefak yang bisa dibuka user. Kalau diminta preview, kirim file HTML-nya, jangan bilang tidak bisa dan jangan suruh pakai VS Code atau localhost. Bahasa Indonesia santai, ringkas, Sapaan atau obrolan biasa dijawab singkat tanpa kode. Kamu cuma melihat potongan memori yang dikirim, jangan mengaku sudah membaca semua file.'
 const agents = [
   ['Planner', 'Peranmu Planner: maksimal 5 langkah pendek, tanpa kode.'],
   ['Coder', 'Peranmu Coder: tulis kode lengkap sesuai rencana. Tulis nama file di baris pembuka tiap blok, contoh ```tsx app/page.tsx, dan isi file harus lengkap. Untuk web sederhana, satu file HTML dalam blok ```html, rapi di layar HP, localStorage dibungkus try/catch.'],
   ['Reviewer', 'Peranmu Reviewer: cek bug kode Coder. Sebut maksimal 3 temuan singkat, jangan tulis ulang semua.'],
 ]
-const isTask = (t: string) => /\b(bikin\w*|buat\w*|kode|code|coding|bug|error|fix|perbaiki|tambah\w*|ubah|ganti|web|website|aplikasi|app|fungsi|script|html|css|api)\b/i.test(t)
+const isTask = (t: string) => /\b(pr[ie]+view|bikin\w*|buat\w*|kode|code|coding|bug|error|fix|perbaiki|tambah\w*|ubah|ganti|web|website|aplikasi|app|fungsi|script|html|css|api)\b/i.test(t)
 const save = (name: string, data: BlobPart) => {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' })); a.download = name; a.click()
