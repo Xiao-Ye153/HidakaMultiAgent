@@ -122,3 +122,4 @@ body{color:#ececee}
 .drawer .row{display:flex;align-items:center;justify-content:space-between}.drawer .row>button{flex:1;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:none}
 .drawer .row span{display:flex;align-items:center}.drawer .row span *{background:none;padding:6px 8px;color:inherit;text-decoration:none;opacity:.6}
 body.light{filter:invert(1) hue-rotate(180deg)}body.light img,body.light iframe,body.light canvas{filter:invert(1) hue-rotate(180deg)}
+.copy{margin-right:16px}.reply a{color:#8ab4ff}
